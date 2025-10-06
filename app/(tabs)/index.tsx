@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,53 +10,116 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
+import { API_CONFIG } from './config'; // Ajustá la ruta según tu estructura
+
+// Tipo del producto (ahora con id como string de UUID)
+interface Producto {
+  id: string;
+  titulo: string;
+  precio: string;
+  imagen: string; // Ahora es solo string (URI)
+  descripcion: string;
+  createdAt?: string;
+}
+
+
+
 
 const Galeria = () => {
-  // Datos de productos (con imagen local y por URI)
-  const [productos] = useState([
-    {
-      id: '1',
-      titulo: 'Laptop Gaming',
-      precio: '$1299',
-      imagen: { uri: 'https://www.asus.com/media/Odin/Websites/global/ProductLine/20200824120814.jpg' },
-      descripcion: 'Laptop gaming de alto rendimiento con tarjeta gráfica dedicada y procesador Intel i7.',
-    },
-    {
-      id: '2',
-      titulo: 'Smartphone Pro',
-      precio: '$899',
-      imagen: require('../../assets/images/aifon.png'), // Imagen local jeee
-      descripcion: 'Smartphone de última generación con cámara de 108MP y pantalla AMOLED.',
-    },
-    {
-      id: '3',
-      titulo: 'Auriculares Bluetooth',
-      precio: '$199',
-      imagen: { uri: 'https://pixelstore.com.ar/wp-content/uploads/2020/11/Auricular-Apple.jpg' },
-      descripcion: 'Auriculares inalámbricos con cancelación de ruido activa y 30 horas de batería.',
-    },
-    {
-      id: '4',
-      titulo: 'Tablet Pro',
-      precio: '$599',
-      imagen: { uri: 'https://m.media-amazon.com/images/I/61333bImvXL._AC_SL1300_.jpg' },
-      descripcion: 'Tablet profesional con pantalla de 12.9 pulgadas y soporte para stylus.',
-    },
-    {
-      id: '5',
-      titulo: 'Smartwatch',
-      precio: '$349',
-      imagen: { uri: 'https://http2.mlstatic.com/D_961488-MLA79316980909_092024-C.jpg' },
-      descripcion: 'Reloj inteligente con monitoreo de salud y GPS integrado.',
-    },
-  ]);
-
+  // Estado de productos (ahora viene del backend)
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [loading, setLoading] = useState(true);
+  
   const [textoBusqueda, setTextoBusqueda] = useState('');
   const [modalVisible, setModalVisible] = useState(false);
-  const [productoSeleccionado, setProductoSeleccionado] = useState(null);
+  const [productoSeleccionado, setProductoSeleccionado] = useState<Producto | null>(null);
   const [resizeMode, setResizeMode] = useState('cover');
-  const [favoritos, setFavoritos] = useState(new Set());
+  const [favoritos, setFavoritos] = useState(new Set<string>());
+
+  const [modalNuevoVisible, setModalNuevoVisible] = useState(false);
+  const [nuevoProducto, setNuevoProducto] = useState({
+    titulo: '',
+    precio: '',
+    imagen: '',
+    descripcion: '',
+  });
+
+  // Cargar productos del backend al montar el componente
+  useEffect(() => {
+    cargarProductos();
+  }, []);
+
+
+
+
+  // Función para cargar productos del backend
+  const cargarProductos = async () => {
+    try {
+      setLoading(true);
+      const response = await fetch(`${API_CONFIG.BASE_URL}/products`);
+      
+      if (!response.ok) {
+        throw new Error('Error al cargar productos');
+      }
+      
+      const data = await response.json();
+      setProductos(data);
+    } catch (error) {
+      console.error('Error:', error);
+      Alert.alert('Error', 'No se pudieron cargar los productos');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+
+  // Función para crear nuevo producto
+  const crearProducto = async () => {
+    // Validación básica
+    if (!nuevoProducto.titulo || !nuevoProducto.precio || !nuevoProducto.imagen || !nuevoProducto.descripcion) {
+      Alert.alert('Error', 'Por favor completa todos los campos');
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/products`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(nuevoProducto),
+      });
+
+      if (!response.ok) {
+        throw new Error('Error al crear producto');
+      }
+
+      const productoCreado = await response.json();
+
+      // Actualizar la lista de productos
+      setProductos([productoCreado, ...productos]);
+
+      // Limpiar formulario
+      setNuevoProducto({
+        titulo: '',
+        precio: '',
+        imagen: '',
+        descripcion: '',
+      });
+
+      // Cerrar modal
+      setModalNuevoVisible(false);
+
+      Alert.alert('Éxito', 'Producto creado correctamente');
+    } catch (error) {
+      console.error('Error:', error);
+      Alert.alert('Error', 'No se pudo crear el producto');
+    }
+  };  
 
   // Filtrar productos por título
   const productosFiltrados = productos.filter(producto =>
@@ -64,14 +127,14 @@ const Galeria = () => {
   );
 
   // Manejar presión en producto (abrir modal)
-  const handlePress = (producto) => {
+  const handlePress = (producto: Producto) => {
     setProductoSeleccionado(producto);
     setModalVisible(true);
-    setResizeMode('cover'); // Reset resize mode
+    setResizeMode('cover');
   };
 
   // Manejar presión larga (agregar/quitar favorito)
-  const handleLongPress = (id) => {
+  const handleLongPress = (id: string) => {
     setFavoritos(prev => {
       const newFavoritos = new Set(prev);
       if (newFavoritos.has(id)) {
@@ -84,12 +147,12 @@ const Galeria = () => {
   };
 
   // Cambiar resize mode
-  const cambiarResizeMode = (modo) => {
+  const cambiarResizeMode = (modo: 'cover' | 'contain' | 'stretch') => {
     setResizeMode(modo);
   };
 
   // Renderizar item de producto
-  const renderProducto = ({ item }) => (
+  const renderProducto = ({ item }: { item: Producto }) => (
     <Pressable
       style={[
         styles.productoContainer,
@@ -98,7 +161,10 @@ const Galeria = () => {
       onPress={() => handlePress(item)}
       onLongPress={() => handleLongPress(item.id)}
     >
-      <Image source={item.imagen} style={styles.productoImagen} />
+      <Image 
+        source={{ uri: item.imagen }} 
+        style={styles.productoImagen} 
+      />
       <View style={styles.productoInfo}>
         <Text style={styles.productoTitulo}>{item.titulo}</Text>
         <Text style={styles.productoPrecio}>{item.precio}</Text>
@@ -108,6 +174,18 @@ const Galeria = () => {
       </View>
     </Pressable>
   );
+
+  // Mostrar loading mientras carga
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#007AFF" />
+          <Text style={styles.loadingText}>Cargando productos...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -123,6 +201,13 @@ const Galeria = () => {
         value={textoBusqueda}
         onChangeText={setTextoBusqueda}
       />
+      {/* Botón Nuevo Producto */}
+      <Pressable
+        style={styles.nuevoBtn}
+        onPress={() => setModalNuevoVisible(true)}
+      >
+        <Text style={styles.nuevoBtnText}>+ Nuevo Producto</Text>
+      </Pressable>
 
       {/* Lista de productos */}
       <FlatList
@@ -147,9 +232,9 @@ const Galeria = () => {
               <>
                 {/* Imagen con resize mode dinámico */}
                 <Image
-                  source={productoSeleccionado.imagen}
+                  source={{ uri: productoSeleccionado.imagen }}
                   style={styles.modalImagen}
-                  resizeMode={resizeMode}
+                  resizeMode={resizeMode as any}
                 />
                 
                 {/* Información del producto */}
@@ -200,6 +285,68 @@ const Galeria = () => {
           </View>
         </View>
       </Modal>
+      {/* Modal de Nuevo Producto */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalNuevoVisible}
+        onRequestClose={() => setModalNuevoVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitulo}>Nuevo Producto</Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Título del producto"
+              value={nuevoProducto.titulo}
+              onChangeText={(text) => setNuevoProducto({...nuevoProducto, titulo: text})}
+            />
+
+            <TextInput
+              style={styles.input}
+              placeholder="Precio (ej: $299)"
+              value={nuevoProducto.precio}
+              onChangeText={(text) => setNuevoProducto({...nuevoProducto, precio: text})}
+            />
+
+            <TextInput
+              style={styles.input}
+              placeholder="URL de la imagen"
+              value={nuevoProducto.imagen}
+              onChangeText={(text) => setNuevoProducto({...nuevoProducto, imagen: text})}
+            />
+
+            <TextInput
+              style={[styles.input, styles.inputMultiline]}
+              placeholder="Descripción"
+              value={nuevoProducto.descripcion}
+              onChangeText={(text) => setNuevoProducto({...nuevoProducto, descripcion: text})}
+              multiline
+              numberOfLines={4}
+            />
+
+            <View style={styles.modalButtons}>
+              <Pressable
+                style={[styles.modalBtn, styles.cancelBtn]}
+                onPress={() => {
+                  setModalNuevoVisible(false);
+                  setNuevoProducto({ titulo: '', precio: '', imagen: '', descripcion: '' });
+                }}
+              >
+                <Text style={styles.cancelBtnText}>Cancelar</Text>
+              </Pressable>
+              
+              <Pressable
+                style={[styles.modalBtn, styles.guardarBtn]}
+                onPress={crearProducto}
+              >
+                <Text style={styles.guardarBtnText}>Guardar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -208,6 +355,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#666',
   },
   titulo: {
     fontSize: 24,
@@ -354,6 +511,64 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   cerrarBtnText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  nuevoBtn: {
+  backgroundColor: '#007AFF',
+  marginHorizontal: 20,
+  marginBottom: 15,
+  paddingVertical: 15,
+  borderRadius: 10,
+  alignItems: 'center',
+  },
+  nuevoBtnText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  input: {
+    width: '100%',
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 10,
+    paddingHorizontal: 15,
+    marginBottom: 15,
+    fontSize: 16,
+    backgroundColor: '#f9f9f9',
+  },
+  inputMultiline: {
+    height: 100,
+    textAlignVertical: 'top',
+    paddingTop: 15,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 10,
+  },
+  modalBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginHorizontal: 5,
+  },
+  cancelBtn: {
+    backgroundColor: '#f0f0f0',
+  },
+  cancelBtnText: {
+    color: '#666',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  guardarBtn: {
+    backgroundColor: '#007AFF',
+  },
+  guardarBtnText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
